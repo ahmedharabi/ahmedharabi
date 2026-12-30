@@ -1,0 +1,56 @@
+<!DOCTYPE html><meta charset="utf-8">
+<style>
+@font-face{font-family:Inter;font-weight:500;src:url(../fonts/Inter-500.woff2)}@font-face{font-family:Inter;font-weight:600;src:url(../fonts/Inter-600.woff2)}@font-face{font-family:Inter;font-weight:700;src:url(../fonts/Inter-700.woff2)}
+html,body{margin:0;background:transparent}
+#card{position:relative;width:840px;height:330px;border-radius:14px;overflow:hidden;font-family:Inter}
+canvas{position:absolute;inset:0;width:840px!important;height:330px!important}
+#shade{position:absolute;inset:0}
+#t{position:absolute;left:40px;top:0;height:100%;display:flex;flex-direction:column;justify-content:center}
+h1{margin:0;font-weight:700;font-size:66px;line-height:1;letter-spacing:-.045em}
+p{margin:18px 0 0;font-weight:500;font-size:20px;line-height:1.42;letter-spacing:-.01em}
+b{margin-top:20px;font-weight:600;font-size:16px;display:flex;align-items:center;gap:9px}
+b i{width:10px;height:10px;border-radius:3px;background:#30C287}
+.dark h1,.dark b{color:#fff}.dark p{color:#B9C2D3}.light h1,.light b{color:#0E1220}.light p{color:#465064}
+.dark #shade{background:linear-gradient(90deg,#0B0E17 0%,#0B0E17f5 32%,#0B0E17c4 48%,#0B0E1700 66%)}
+.light #shade{background:linear-gradient(90deg,#EEF1F8 0%,#EEF1F8fa 34%,#EEF1F8cc 49%,#EEF1F800 64%)}
+</style>
+<div id="card"><canvas id="c"></canvas><div id="shade"></div><div id="t"><h1>Ahmed<br>Harabi</h1><p>Software engineer working on<br>cloud, DevOps and backend systems</p><b><i></i>Open for work</b></div></div>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+const mode=new URLSearchParams(location.search).get('m')||'dark', dark=mode==='dark';
+card.className=mode;
+const BG=dark?'#0B0E17':'#EEF1F8';
+const r=new THREE.WebGLRenderer({canvas:c,antialias:true,preserveDrawingBuffer:true});
+r.setPixelRatio(2); r.setSize(840,330,false); r.shadowMap.enabled=true; r.shadowMap.type=THREE.PCFSoftShadowMap;
+r.toneMapping=THREE.NeutralToneMapping; r.toneMappingExposure=dark?1.0:.98;
+const s=new THREE.Scene(); s.background=new THREE.Color(BG); s.fog=new THREE.Fog(BG,dark?21:24,dark?38:42);
+s.environment=new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(),.04).texture; s.environmentIntensity=dark?.42:.5;
+const cam=new THREE.PerspectiveCamera(24,840/330,.1,100); cam.position.set(-7.5,13.5,19.5); cam.lookAt(-1.9,0,.3);
+const sun=new THREE.DirectionalLight('#fff',dark?2.6:2.2); sun.position.set(-9,15,5); sun.castShadow=true;
+sun.shadow.mapSize.set(4096,4096); Object.assign(sun.shadow.camera,{left:-20,right:20,top:20,bottom:-20,near:1,far:50}); sun.shadow.bias=-.0004; sun.shadow.normalBias=.02; sun.shadow.radius=5; s.add(sun);
+const rim=new THREE.DirectionalLight(dark?'#6E8BFF':'#FFFFFF',dark?1.1:.4); rim.position.set(12,5,-12); s.add(rim);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.MeshStandardMaterial({color:dark?'#0A0D16':'#D9DFEC',roughness:.9})); floor.rotation.x=-Math.PI/2; floor.position.y=-.46; floor.receiveShadow=true; s.add(floor);
+const NX=42,NZ=32,N=NX*NZ,G=1.02;
+const mesh=new THREE.InstancedMesh(new RoundedBoxGeometry(.9,.9,.9,4,.15),new THREE.MeshStandardMaterial({roughness:.34,metalness:0}),N);
+mesh.castShadow=mesh.receiveShadow=true; mesh.frustumCulled=false; s.add(mesh);
+let sd=7; const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;
+// three releases, each its own family of colors
+const REL=[['#2F62F0','#4C7DF7','#1B45C8','#7FA3FF','#A993FA','#2F62F0'],['#F56B4C','#FF8D6E','#FFC83D','#FF9DB5','#F56B4C','#E24E30'],['#30C287','#1E9E74','#7FE3B8','#FFC83D','#30C287','#168A8A']].map(a=>a.map(h=>new THREE.Color(h)));
+export const L=9, SP=9.5, WAVE=[{t:.2,x:9,z:-6},{t:3.2,x:2,z:9},{t:6.2,x:12,z:7}], D=1.0;
+const P=[];for(let i=0;i<NX;i++)for(let j=0;j<NZ;j++)P.push({x:(i-NX/2+4.5)*G,z:(j-NZ/2-3.5)*G,c:[0,1,2].map(()=>Math.floor(rnd()*6)),h:(rnd()-.5)*.22,j:rnd()*.12});
+const o=new THREE.Object3D(),col=new THREE.Color(),ax=new THREE.Vector3(),q=new THREE.Quaternion();
+const io=u=>u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;
+window.draw=t=>{
+ for(let n=0;n<N;n++){const p=P[n];let y=p.h,rot=0,best=-1e9,cur=2,prev=1,u=1,sq=1;
+  for(let k=0;k<3;k++)for(let m=-2;m<=0;m++){const w=WAVE[k],a=t-(w.t+m*L+Math.hypot(p.x-w.x,p.z-w.z)/SP+p.j);
+   if(a>=0&&-a>best){best=-a;cur=k;prev=(k+2)%3;u=Math.min(1,a/D);const b=a-D;
+    if(u<1){y=p.h+Math.sin(Math.PI*u)*1.9;rot=io(u)*Math.PI;ax.set(p.z-w.z,0,-(p.x-w.x)).normalize();}
+    else{const e=Math.exp(-b*7)*Math.cos(b*20);y=p.h-Math.max(0,.0)-e*.10*(b<1?1:0);sq=1-e*.10*(b<1?1:0);rot=0;}}}
+  o.position.set(p.x,y,p.z);if(u<1)o.quaternion.setFromAxisAngle(ax,rot);else o.quaternion.identity();o.scale.set(1/Math.sqrt(sq),sq,1/Math.sqrt(sq));o.updateMatrix();mesh.setMatrixAt(n,o.matrix);
+  col.copy(REL[prev][p.c[prev]]).lerp(REL[cur][p.c[cur]],THREE.MathUtils.smoothstep(u,.4,.54));mesh.setColorAt(n,col);}
+ mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;r.render(s,cam);};
+await document.fonts.ready; draw(0); window.ready=true;
+</script>

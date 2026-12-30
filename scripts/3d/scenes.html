@@ -1,0 +1,154 @@
+<!DOCTYPE html><meta charset="utf-8">
+<style>
+@font-face{font-family:Inter;font-weight:500;src:url(../fonts/Inter-500.woff2)}@font-face{font-family:Inter;font-weight:600;src:url(../fonts/Inter-600.woff2)}@font-face{font-family:Inter;font-weight:700;src:url(../fonts/Inter-700.woff2)}
+html,body{margin:0;background:transparent}
+#card{position:relative;border-radius:14px;overflow:hidden;font-family:Inter}
+canvas{position:absolute;inset:0;width:100%!important;height:100%!important}
+#t{position:absolute}
+#shade{position:absolute;inset:0}
+.job #t{left:32px;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center}
+.repo #t{left:20px;right:16px;bottom:18px}
+h2{margin:0;font-weight:700;font-size:28px;line-height:1.1;letter-spacing:-.035em}.repo h2{font-size:21px;letter-spacing:-.025em}
+h3{margin:7px 0 0;font-weight:600;font-size:16px;line-height:1.3;letter-spacing:-.01em}
+p{margin:6px 0 0;font-weight:500;font-size:16px;line-height:1.35;letter-spacing:-.01em;opacity:.86}.repo p{font-size:14.5px;margin-top:5px}
+</style>
+<div id="card"><canvas id="bg"></canvas><canvas id="c"></canvas><div id="shade"></div><div id="t"><h2></h2><h3></h3><p></p></div></div>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+const BLUE='#2F62F0',CORAL='#F56B4C',YEL='#FFC83D',GREEN='#30C287',PINK='#FF9DB5',LILAC='#A993FA',INK='#161C2B',WHITE='#FFFFFF';
+const CARDS={
+ navigateway:{k:'job',bg:'#FFC63F',fg:'#231500',n:'Navigate Way',r:'Cloud engineer intern, Sep to Oct 2026',d:'Backed up RDS and S3 outside AWS, with restores that prove it works.'},
+ headissue:{k:'job',bg:'#2B5CE6',fg:'#fff',n:'headissue',r:'DevOps intern, Jun to Sep 2026',d:'Built a self-hosted Kubernetes cluster, deployed with Argo CD.'},
+ neoledge:{k:'job',bg:'#BBA9FC',fg:'#1D1147',n:'NeoLedge',r:'Software and AI intern, Mar to May 2026',d:'Compared open LLMs and built a RAG search over internal documents.'},
+ remiai:{k:'job',bg:'#14835C',fg:'#fff',n:'RemiAI',r:'Software engineer, part-time, Aug to Oct 2025',d:'Wrote the NestJS backends behind WhatsApp chatbots.'},
+ qodexia:{k:'job',bg:'#D9472B',fg:'#fff',n:'Qodexia',r:'DevOps intern, Jun to Aug 2025',d:'Replaced manual server setup with Ansible playbooks.'},
+ hunt:{k:'repo',bg:'#FFA9BE',fg:'#3B0A1F',n:'Hunt-CRM',d:'Track applications, emails and follow-ups in one place'},
+ dockerlite:{k:'repo',bg:'#1B2A52',fg:'#fff',n:'DockerLite',d:'A tiny container runtime in Go, from scratch'},
+ infra:{k:'repo',bg:'#6A4BDD',fg:'#fff',n:'easydeploy-infra',d:'The Terraform behind EasyDeploy: VPC, EKS and ECR'}};
+const cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)), P=(t,a,d)=>cl((t-a)/d), io=u=>u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2, out=u=>1-Math.pow(1-u,4), inn=u=>u*u*u;
+const pop=u=>{const c=1.9;return u<=0?0:u>=1?1:1+(c+1)*Math.pow(u-1,3)+c*Math.pow(u-1,2)};
+const mix=(a,b,u)=>a+(b-a)*u, hop=(u,h)=>4*h*u*(1-u);
+const land=(t,t1)=>{const b=t-t1;return b>0&&b<.8?1-Math.exp(-b*8)*Math.cos(b*22)*.16:1};
+const r=new THREE.WebGLRenderer({canvas:c,antialias:true,alpha:true,preserveDrawingBuffer:true});r.setClearColor(0,0);r.setPixelRatio(2);
+r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;r.toneMapping=THREE.NeutralToneMapping;
+const env=new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(),.04).texture;
+let s,cam,upd;
+const mat=(col,o={})=>new THREE.MeshStandardMaterial({color:col,roughness:.36,...o});
+function box(par,w,h,d,col,x=0,y=0,z=0,rad=.12,o){const m=new THREE.Mesh(new RoundedBoxGeometry(w,h,d,4,Math.min(rad,w/2.01,h/2.01,d/2.01)),mat(col,o));m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;par.add(m);return m}
+function cyl(par,rad,h,col,x=0,y=0,z=0){const g=new THREE.Group();for(let i=0;i<3;i++){const m=new THREE.Mesh(new THREE.CylinderGeometry(rad,rad,h/3-.05,48),mat(col));m.position.y=-h/3+i*h/3;m.castShadow=m.receiveShadow=true;g.add(m)}g.position.set(x,y,z);par.add(g);return g}
+function grp(par,x=0,y=0,z=0){const g=new THREE.Group();g.position.set(x,y,z);par.add(g);return g}
+function check(par,x,y,z,col=GREEN){const g=grp(par,x,y,z);const b=box(g,1.35,1.35,.36,col,0,0,0,.18);const a=box(g,.2,.5,.12,WHITE,-.24,-.1,.2,.06);a.rotation.z=.78;const e=box(g,.2,.88,.12,WHITE,.14,.03,.2,.06);e.rotation.z=-.65;return g}
+const sq=(m,k)=>m.scale.set(1/Math.sqrt(k),k,1/Math.sqrt(k));
+function server(par,x,z,col,y=0){const g=grp(par,x,y,z);box(g,1.5,.52,1.9,col,0,.27,0,.1);box(g,.75,.1,.06,INK,-.2,.27,.95,.02);g.led=box(g,.16,.16,.06,GREEN,.5,.27,.96,.04);return g}
+
+// ---- backgrounds: relief in the card's own color, themed per card
+let seed=1;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647, rr=(a,b)=>a+(b-a)*rnd();
+const tone=(h,l,sat=0)=>{const q=new THREE.Color(h),o={};q.getHSL(o,THREE.SRGBColorSpace);return q.setHSL(o.h,o.s,cl(o.l+l*(o.l<.18?.45:1)),THREE.SRGBColorSpace)};
+function many(par,geo,list,o={}){const m=new THREE.InstancedMesh(geo,mat('#fff',{roughness:.5,...o}),list.length),d=new THREE.Object3D();
+ list.forEach(([x,y,z,sx,sy,sz,ry,c2,rx=0],i)=>{d.position.set(x,y,z);d.rotation.set(rx,ry,0);d.scale.set(sx,sy,sz);d.updateMatrix();m.setMatrixAt(i,d.matrix);m.setColorAt(i,c2)});m.castShadow=m.receiveShadow=true;m.frustumCulled=false;par.add(m);return m}
+const RB=(w,h,d,q)=>new RoundedBoxGeometry(w,h,d,3,q);
+// a: area {x0,x1,z0,z1}, free(x,z): true where the scene itself stands
+const BG={
+ tiles(g,h,a,free){const L=[];for(let x=a.x0;x<a.x1;x+=1.32)for(let z=a.z0;z<a.z1;z+=1.32){const f=free(x,z);const y=f?rr(-.5,-.42):rr(-.5,.35);L.push([x,y-.5,z,1,1,1,0,tone(h,rr(-.045,.05))])}many(g,RB(1.24,1.1,1.24,.14),L)},
+ containers(g,h,a,free){const B=[],R2=[];let n=0;for(let z=a.z0;z<a.z1;z+=1.45){n++;for(let x=a.x0+(n%2)*1.7;x<a.x1;x+=3.5){const f=free(x,z),k=f?0:Math.floor(rr(0,2.2));for(let q=0;q<=k;q++){const y=(f?-.75:-.55)+q*1.18,c2=tone(h,rr(-.03,.09));B.push([x,y,z,1,1,1,0,c2]);for(let i=-5;i<=5;i++)R2.push([x+i*.29,y,z+.63,1,1,1,0,c2])}}}many(g,RB(3.35,1.12,1.28,.06),B);many(g,RB(.13,.92,.07,.02),R2)}
+};
+const BACK={dockerlite:'containers',infra:'tiles'};
+// smooth layered sheets: [base from, base to, layers from back to front], shadow color, how far left they reach
+const WAVE={
+ headissue:[['#2A5AE8','#2350D6'],['#2F69F5','#3D80FF','#57A0FF'],'#06206E'],
+ navigateway:[['#FFD25A','#FFC02E'],['#FFB62B','#FFA024','#FF8A1F'],'#B45A00'],
+ neoledge:[['#C9BBFF','#B6A3FB'],['#AB95FA','#9C83F7','#8A6EF2'],'#4B2FB0'],
+ remiai:[['#168F64','#117A55'],['#1AA574','#22BC86','#38D39B'],'#04432D'],
+ qodexia:[['#E04A2C','#CF3F24'],['#EC5A36','#F7703F','#FF8B4F'],'#7A1604'],
+ hunt:[['#FFB9C9','#FFA3B9'],['#FF93AE','#FF8199','#FF9A85'],'#B0305A'],
+ kubegentic:[['#FFC4D1','#FFAFC3'],['#FFA3BC','#FF94B2','#FFA99C'],'#B8386A'],
+ k8s:[['#F3F5F0','#E9EDE6'],['#E3EBE4','#D6E6DD','#C6DFD3'],'#6F8A7C'],
+ kubecore:[['#0F3D33','#0C332A'],['#12493C','#175A49','#1D6E58'],'#021812'],
+ kubear:[['#DCD2FF','#CFC2FF'],['#C3B3FF','#B5A4FC','#A9B4FF'],'#5B45B8']};
+function wave(id,W,H,wide){const [b,L,sh]=WAVE[id];bg.width=W*2;bg.height=H*2;const x=bg.getContext('2d');x.scale(2,2);let g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,b[0]);g.addColorStop(1,b[1]);x.fillStyle=g;x.fillRect(0,0,W,H);
+ L.forEach((c2,i)=>{const u=i/(L.length-1);x.save();x.shadowColor=sh+'55';x.shadowBlur=H*.32;x.shadowOffsetX=-H*.04;x.shadowOffsetY=-H*.05;x.beginPath();
+  if(wide){const X=W*(.63+.14*i);x.moveTo(X-H*.9,H+60);x.bezierCurveTo(X-H*.1,H*.95,X-H*.55,H*.3,X+H*.35,-60);x.lineTo(W+90,-60);x.lineTo(W+90,H+60)}
+  else{const y=H*(.30+.25*i);x.moveTo(-60,y+H*.34);x.bezierCurveTo(W*.28,y+H*.42,W*.42,y-H*.16,W*.68,y-H*.05);x.bezierCurveTo(W*.86,y+H*.02,W*.92,y-H*.12,W+60,y-H*.26);x.lineTo(W+60,H+60);x.lineTo(-60,H+60)}
+  x.closePath();g=wide?x.createLinearGradient(W*.4,H,W,0):x.createLinearGradient(0,H,W,0);g.addColorStop(0,c2);g.addColorStop(1,L[Math.min(L.length-1,i+1)]);x.fillStyle=g;x.fill();x.restore()})}
+
+const SC={
+ // copies leave AWS for storage somewhere else, then a restore check passes
+ navigateway(w){box(w,4.0,.3,2.6,INK,-2.7,.15,0,.14);box(w,4.0,.3,2.6,WHITE,2.7,.15,0,.14);
+  const mk=[x=>cyl(w,.52,1.15,BLUE,x,.88,.1),x=>box(w,1,1,1,CORAL,x,.8,.1,.14),x=>{const g=grp(w,x,.3,.1);for(let i=0;i<3;i++)box(g,1,.2,1.2,[WHITE,GREEN,WHITE][i],0,.12+i*.24,0,.06);return g}];
+  const X=[-1.25,0,1.25];const a=mk.map((f,i)=>f(-2.7+X[i])),b=mk.map((f,i)=>f(-2.7+X[i]));b[2].children.forEach((m,i)=>m.material.color.set(['#DDE3F0',GREEN,'#DDE3F0'][i]));const y0=b.map(m=>m.position.y);
+  const ck=check(w,2.7,2.6,-1.0);
+  return t=>{b.forEach((m,i)=>{const t0=.4+i*.75,u=P(t,t0,.8),q=P(t,5.3+i*.07,.35);m.position.x=-2.7+X[i]+5.4*io(u);m.position.y=y0[i]+hop(u,2.1);m.rotation.y=io(u)*Math.PI;const k=(1-inn(q))*(u>0?1:.98);m.scale.setScalar(Math.max(.001,k));if(u>=1&&q==0)sq(m,land(t,t0+.8));m.visible=u>0&&k>.01;const j=u==0?land(9,0):1;a[i].scale.setScalar(j)});
+   const u=pop(P(t,3.1,.5))*(1-inn(P(t,5.2,.35)));ck.scale.setScalar(Math.max(.001,u));ck.position.y=2.35+Math.sin(t*2.1)*.05;ck.rotation.y=.25+(1-out(P(t,3.1,.9)))*-2.6}},
+ // the manifest changes color first, then every pod is replaced one by one
+ headissue(w){const A=new THREE.Color(YEL),B=new THREE.Color(PINK);
+  const doc=grp(w,-4.1,1.35,.4);doc.rotation.y=.5;box(doc,1.9,2.5,.2,WHITE,0,0,0,.12);const sw=box(doc,.62,.62,.14,YEL,-.45,.66,.1,.1);[[.42,.8,.62],[.42,.5,.42],[0,-.05,1.35],[0,-.4,1.35],[-.2,-.75,.95]].forEach(([x,y,l])=>box(doc,l,.14,.08,'#C6CEDD',x,y,.1,.04));
+  const pods=[];[-1.2,1.35,3.9].forEach((x,i)=>{box(w,2.25,.5,2.9,INK,x,.25,0,.12);[0,1,2].forEach(k=>box(w,.16,.14,.06,k==1?YEL:GREEN,x+.45+k*.26,.25,1.46,.03));[[-.5,.62],[.5,.62],[-.5,-.52],[.5,-.52]].forEach(([a,b],j)=>pods.push(box(w,.9,.9,.9,YEL,x+a,.97,b,.14)))});
+  const col=new THREE.Color();
+  return t=>{const half=t<3.2?0:1,tt=t-half*3.2;const [F,T]=half?[B,A]:[A,B];const d=P(tt,.15,.35);sw.material.color.copy(F).lerp(T,cl(d*3-1));sw.scale.setScalar(1+Math.sin(Math.PI*d)*.5);
+   pods.forEach((m,i)=>{const t0=.6+i*.14,u=P(tt,t0,.6);m.position.y=.97+hop(u,1.25);m.rotation.x=io(u)*Math.PI;if(u>=1){m.rotation.x=0;sq(m,land(tt,t0+.6))}else m.scale.setScalar(1);m.material.color.copy(col.copy(F).lerp(T,cl((u-.42)*8)))})}},
+ // a question runs along the files, the matches step out and become an answer
+ neoledge(w){box(w,6.9,.4,2.7,'#4B3A9E',-.9,.2,0,.14);const F=[];for(let i=0;i<9;i++){const g=grp(w,-3.9+i*.75,.35,0);const m=box(g,.17,2.0,2.1,WHITE,0,1,0,.07);box(g,.24,.34,.7,[CORAL,BLUE,GREEN][i%3],0,2.0,.5-(i%3)*.5,.05);F.push([g,m])}
+  const q=box(w,.62,.62,.62,YEL,-4.6,3.5,0,.14);const hit=[2,5,7];
+  const a=grp(w,4.2,1.6,.3);a.rotation.y=.35;box(a,2.5,1.75,.36,INK,0,0,0,.3);const tail=box(a,.55,.55,.3,INK,-.75,-.85,0,.06);tail.rotation.z=.78;const L=[[1.7,.42],[1.45,.02],[.95,-.38]].map(([l,y],i)=>{const g=grp(a,-.85,y,.2);box(g,l,.18,.1,i==2?YEL:WHITE,l/2,0,0,.05);return g});
+  return t=>{const u=io(P(t,.3,1.9)),back=io(P(t,5.2,.7));const x=mix(-4.6,2.6,u);q.position.x=mix(x,-4.6,back);q.position.y=3.35+Math.sin(t*Math.PI*2/6)*.0+hop(back,.5);q.rotation.y=u*Math.PI*2;q.rotation.x=u*Math.PI;
+   F.forEach(([g,m],i)=>{const gx=-3.9+i*.75,pass=Math.exp(-Math.pow((q.position.x-gx)*1.6,2))*P(t,.3,.25)*(1-P(t,2.3,.25));const h=hit.includes(i);let up=0;if(h){const tp=.3+1.9*(.2+.6*(gx+4.6)/7.2);up=pop(P(t,tp,.45))*(1-io(P(t,5.0,.5)))}g.position.y=.35+up*.75+pass*.1;m.material.color.set(WHITE).lerp(new THREE.Color(YEL),cl(up))});
+   const p=pop(P(t,2.5,.5))*(1-inn(P(t,5.2,.35)));a.scale.setScalar(Math.max(.001,p));L.forEach((g,i)=>g.scale.x=Math.max(.001,out(P(t,2.85+i*.25,.45))))}},
+ // a customer writes, the bot answers
+ remiai(w){const ph=grp(w,.2,1.95,3.05);ph.rotation.set(-1.12,0,.1);box(ph,5.6,8.4,.5,INK,0,0,0,.7);box(ph,5.1,7.9,.12,'#DDF6E9',0,0,.24,.5);box(ph,5.1,.95,.2,'#0F6B4A',0,3.3,.26,.09);const av=box(ph,.6,.6,.16,YEL,-2.0,3.3,.38,.2);box(ph,1.6,.18,.08,WHITE,-.7,3.3,.38,.04);
+  const bub=(x,y,l,col,ls,lc)=>{const g=grp(ph,x,y,.42);box(g,l,1.0,.4,col,0,0,0,.3);ls.forEach(([o,k])=>box(g,k,.18,.08,lc,o,0,.21,.04));return g};
+  const B=[bub(-.95,2.1,2.8,WHITE,[[-.45,1.3],[.75,.7]],'#B9C4D6'),bub(.72,.85,3.3,GREEN,[[-.5,1.8],[1.0,.75]],'#0B5A3B'),bub(-1.2,-.4,2.3,WHITE,[[0,1.5]],'#B9C4D6')];
+  const dots=grp(ph,1.55,.85,.42);box(dots,1.65,1.0,.4,GREEN,0,0,0,.3);const D=[-.43,0,.43].map(x=>box(dots,.26,.26,.18,WHITE,x,0,.22,.09));
+  return t=>{const e=1-inn(P(t,5.6,.35));[[B[0],.25],[B[1],2.2],[B[2],3.7]].forEach(([g,a])=>{const k=pop(P(t,a,.45))*e;g.scale.setScalar(Math.max(.001,k));g.position.z=.42+(1-out(P(t,a,.5)))*1.8});
+   const k=pop(P(t,.95,.3))*(1-inn(P(t,2.0,.2)));dots.scale.setScalar(Math.max(.001,k));D.forEach((m,i)=>m.position.y=Math.max(0,Math.sin((t-.95)*9-i*.9))*.24)}},
+ // servers set up by hand all differ, the playbook makes them the same
+ qodexia(w){const S=[],C=[YEL,LILAC,GREEN,PINK],r0=[[.5,-.45],[-.55,.5],[.35,.35],[-.4,-.35]];const wh=new THREE.Color('#F4F6FB');
+  for(let i=0;i<4;i++){const g=grp(w,0,0,0);const parts=[];for(let k=0;k<3;k++){const u=grp(g,0,k*.62,0);u.b=box(u,1.6,.56,1.9,C[(i+k)%4],0,.29,0,.1);box(u,.75,.12,.06,INK,-.25,.29,.95,.02);u.l=box(u,.2,.18,.08,INK,.5,.29,.95,.04);u.c0=new THREE.Color(C[(i+k)%4]);parts.push(u)}S.push([g,parts])}
+  const pb=grp(w,0,0,0);box(pb,.16,3.3,2.9,YEL,0,1.65,0,.06,{transparent:true,opacity:.9});
+  return t=>{const sweep=io(P(t,.7,1.9)),bx=mix(-5.2,5.2,sweep);pb.position.x=bx;const v=P(t,.45,.3)*(1-P(t,2.55,.3));pb.visible=v>.01;pb.scale.set(1,Math.max(.01,out(v)),1);
+   S.forEach(([g,ps],i)=>{const x=-3.3+i*2.2;const near=.7+1.9*(.5-.5*Math.cos(Math.PI*cl((x+5.2)/10.4)));const u=out(P(t,near,.5)),un=io(P(t,5.2+i*.08,.45)),m=1-u*(1-un);g.position.set(x,hop(P(t,near,.4),.35)+hop(P(t,5.2+i*.08,.45),.3),r0[i][1]*1.1*m);g.rotation.y=r0[i][0]*m;
+    ps.forEach((p,k)=>{p.position.x=(k-1)*.24*(i%2?1:-1)*m;p.rotation.y=(k-1)*.35*(i%2?1:-1)*m;p.b.material.color.copy(p.c0).lerp(wh,1-m);p.l.material.color.set(m<.4?GREEN:INK)})})}},
+ // applications move from sent, to followed up, to answered
+ hunt(w){box(w,7.6,.36,5.2,'#7A1F48',0,.18,0,.2);[-2.42,0,2.42].forEach(x=>box(w,2.2,.1,4.7,'#96305E',x,.38,0,.12));const C=[WHITE,YEL,GREEN].map(h=>new THREE.Color(h));
+  const K=[];for(let st=-1;st<3;st++)for(let j=0;j<3;j++){const g=grp(w);g.b=box(g,1.85,.26,1.2,WHITE,0,0,0,.09);g.l=[box(g,.95,.06,.16,'#A06A80',-.25,.14,-.22,.02),box(g,1.3,.06,.16,'#A06A80',-.08,.14,.16,.02)];K.push([g,st,j])}
+  return T=>{const t=T%3.2;K.forEach(([g,st,j])=>{const t0=.35+(2-st)*.5+j*.16,u=P(t,t0,.6),e=io(u);const x0=-2.42+st*2.42,z=-1.5+j*1.5;let x=x0+2.42*e,y=.56+hop(u,1.1),k=1;if(st==-1){x=-2.42;y=.56+(1-out(u))*4;k=u>0?1:.001}if(st==2){x=2.42;y=.56+inn(u)*4;k=1-inn(u)}
+    g.position.set(x,y,z);g.rotation.z=st>=0&&st<2?-Math.sin(Math.PI*u)*.35:0;g.scale.setScalar(Math.max(.001,k));if(u>=1&&st<2)sq(g,land(t,t0+.6));const a=C[Math.max(0,st)],b=C[Math.min(2,st+1)];g.b.material.color.copy(a).lerp(b,st<0?1:cl((u-.4)*6))})}},
+ // walls close around one process until it is alone in its own box
+ dockerlite(w){box(w,7.4,.4,5.4,'#33488A',0,.2,0,.2);const O=[[-2.7,-1.6,LILAC],[2.7,-1.5,CORAL],[-2.75,1.6,GREEN],[2.75,1.55,PINK]].map(([x,z,c2])=>box(w,.95,.95,.95,c2,x,.88,z,.15));
+  const g=grp(w,0,.4,0);const p=box(g,1.25,1.25,1.25,YEL,0,.74,0,.2);const gl={transparent:true,opacity:.42,roughness:.15};const h=2.0,q=2.5,W=[box(g,q,h,.16,'#8FB4FF',0,h/2,-q/2,.06,gl),box(g,.16,h,q,'#8FB4FF',-q/2,h/2,0,.06,gl),box(g,.16,h,q,'#8FB4FF',q/2,h/2,0,.06,gl),box(g,q,h,.16,'#8FB4FF',0,h/2,q/2,.06,gl)];W.forEach(m=>m.castShadow=false);
+  const lid=box(g,q+.3,.3,q+.3,BLUE,0,h+.16,0,.1);box(lid,.9,.12,.3,WHITE,0,.18,0,.05);
+  return t=>{O.forEach((m,i)=>{const u=((t*6/6.4+i*.25)%1);m.position.y=.88+hop(u,.35);sq(m,1+Math.sin(u*Math.PI)*.05)});
+   W.forEach((m,i)=>{const u=pop(P(t,.4+i*.22,.45))*(1-inn(P(t,4.95+i*.06,.35)));m.scale.y=Math.max(.001,u);m.position.y=h/2*u;m.visible=u>.01});
+   const d=P(t,1.45,.45),e=P(t,4.6,.4);lid.position.y=h+.16+(1-inn(d))*4+inn(e)*4;lid.visible=d>0&&e<1;const j=P(t,2.4,.55),j2=P(t,3.3,.55);g.position.y=.4+hop(j,.75)+hop(j2,.75);sq(g,t>3.85?land(t,3.85):land(t,2.95)*(t<1.9?1:1));g.rotation.y=(io(j)+io(j2))*Math.PI/2;
+   p.position.y=.74+hop((t*6/6.4)%1,.12);p.rotation.y=0}},
+ // terraform apply, in dependency order
+ infra(w){const V=box(w,7.4,.36,5.2,'#C9BCFF',0,.18,0,.2),A=[-1.85,1.85].map(x=>box(w,3.3,.2,4.5,WHITE,x,.45,0,.14));
+  const cp=grp(w,-.95,.55,-1.15);box(cp,2.6,1.0,1.3,BLUE,0,.5,0,.18);[-.6,0,.6].forEach((x,i)=>box(cp,.3,.2,.08,i==1?YEL:WHITE,x,.5,.65,.04));
+  const N=[-2.5,-1.15,1.15,2.5].map(x=>{const g=grp(w,x,.55,.95);box(g,1.0,1.0,1.0,GREEN,0,.5,0,.16);return g});
+  const e=grp(w,1.95,.55,-1.15);for(let i=0;i<3;i++)box(e,1.15,.28,1.15,[CORAL,WHITE,CORAL][i],0,.16+i*.32,0,.08);
+  const T=[[V,.2,.18],[A[0],.65,.45],[A[1],.8,.45],[cp,1.3,.55],...N.map((n,i)=>[n,1.9+i*.17,.55]),[e,2.75,.55]];
+  return t=>{T.forEach(([m,a,y],i)=>{const u=P(t,a,.42),x=P(t,4.95+(T.length-1-i)*.06,.3);m.position.y=y+(1-inn(u))*3.2+0;const k=out(cl(u*2.5))*(1-inn(x));m.scale.setScalar(Math.max(.001,k));m.visible=k>.01;if(u>=1&&x==0)sq(m,land(t,a+.42))})}}
+};
+window.L=6.4;
+window.load=id=>{c.style.display='';t.style.display='';const C=CARDS[id],job=C.k=='job',W=job?840:272,H=job?136:262;card.className=C.k;card.style.cssText=`width:${W}px;height:${H}px;background:${C.bg};color:${C.fg}`;
+ t.children[0].textContent=C.n;t.children[1].textContent=C.r||'';t.children[1].style.display=C.r?'':'none';t.children[2].textContent=C.d;
+ r.setSize(W,H,false);s=new THREE.Scene();s.environment=env;s.environmentIntensity=.55;
+ const sun=new THREE.DirectionalLight('#fff',2.5);sun.position.set(-6,13,6);sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);Object.assign(sun.shadow.camera,{left:job?-34:-12,right:12,top:14,bottom:-14,near:1,far:60});sun.shadow.bias=-.0004;sun.shadow.normalBias=.02;sun.shadow.radius=4;s.add(sun);
+ if(BACK[id]){seed=11+id.length*7;const deep=['tiles','containers','hepta'].includes(BACK[id]);
+ const fl=new THREE.Mesh(new THREE.PlaneGeometry(120,120),mat(C.bg,{roughness:.8}));fl.material.color.copy(tone(C.bg,deep?-.1:-.02));fl.rotation.x=-Math.PI/2;fl.position.y=deep?-1.2:0;fl.receiveShadow=true;s.add(fl);
+ if(!deep){}const bk=new THREE.Group();bk.rotation.y=job?-.32:-.5;s.add(bk);
+ BG[BACK[id]](bk,C.bg,job?{x0:-34,x1:12,z0:-16,z1:12}:{x0:-11,x1:11,z0:-11,z1:13},job?(x,z)=>x>-6.6&&x<7&&Math.abs(z)<2.6:(x,z)=>Math.abs(x)<5&&Math.abs(z)<3.9);
+ shade.style.background=job?`linear-gradient(90deg,${C.bg}d9 0%,${C.bg}cc 45%,${C.bg}00 72%)`:`linear-gradient(0deg,${C.bg}e0 0%,${C.bg}cc 28%,${C.bg}00 50%)`;}
+ else{const fl=new THREE.Mesh(new THREE.PlaneGeometry(120,120),new THREE.ShadowMaterial({opacity:.26}));fl.rotation.x=-Math.PI/2;fl.receiveShadow=true;s.add(fl);wave(id,W,H,job);shade.style.background='none'}bg.style.display=BACK[id]?'none':'';
+ const w=new THREE.Group();s.add(w);upd=SC[id](w);w.rotation.y=job?-.32:-.5;
+ cam=new THREE.PerspectiveCamera(job?9.4:18,W/H,.1,200);if(job){cam.position.set(0,19,30);cam.lookAt(0,1.25,0);cam.setViewOffset(W,H,-(C.x||276),0,W,H)}else{cam.position.set(0,21,24);cam.lookAt(0,.6,0);cam.setViewOffset(W,H,0,42,W,H)}};
+const STILL={easydeploy:['tiles','#1F56E8',840,340],kubegentic:['','#FFB9CB',412,252],k8s:['','#ECEFEA',412,252],kubecore:['','#0E3A31',412,252],kubear:['','#CFC2FF',412,252]};
+window.still=id=>{const [kind,h,W,H]=STILL[id];card.className='';card.style.cssText=`width:${W}px;height:${H}px;border-radius:0;background:${h}`;t.style.display='none';shade.style.background='none';bg.style.display=kind?'none':'';c.style.display=kind?'':'none';if(!kind)return wave(id,W,H,false);r.setSize(W,H,false);
+ s=new THREE.Scene();s.environment=env;s.environmentIntensity=.55;const sun=new THREE.DirectionalLight('#fff',2.4);sun.position.set(-6,13,6);sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);Object.assign(sun.shadow.camera,{left:-20,right:20,top:16,bottom:-16,near:1,far:60});sun.shadow.bias=-.0004;sun.shadow.normalBias=.02;sun.shadow.radius=4;s.add(sun);
+ seed=5;const deep=kind=='tiles'||kind=='hepta';const fl=new THREE.Mesh(new THREE.PlaneGeometry(120,120),mat(h,{roughness:.8}));fl.material.color.copy(tone(h,deep?-.1:-.02));fl.rotation.x=-Math.PI/2;fl.position.y=deep?-1.2:0;fl.receiveShadow=true;s.add(fl);
+ const g=new THREE.Group();g.rotation.y=-.5;s.add(g);BG[kind](g,h,{x0:-22,x1:22,z0:-20,z1:20},()=>false);cam=new THREE.PerspectiveCamera(W>800?18:19,W/H,.1,200);cam.position.set(0,21,24);cam.lookAt(0,0,0);r.render(s,cam)};
+window.draw=x=>{upd(x);r.render(s,cam)};
+await document.fonts.load('700 20px Inter');await document.fonts.load('600 20px Inter');await document.fonts.load('500 20px Inter');load('headissue');draw(0);window.ready=true;
+</script>
